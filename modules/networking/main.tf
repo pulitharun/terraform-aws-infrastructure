@@ -150,16 +150,23 @@ resource "aws_iam_role_policy" "vpc_flow_logs_policy" {
         Effect = "Allow"
         Action = [
           "logs:CreateLogStream",
-          "logs:PutLogEvents",
-          "logs:DescribeLogGroups",
-          "logs:DescribeLogStreams"
+          "logs:PutLogEvents"
         ]
         Resource = "${aws_cloudwatch_log_group.vpc_flow_logs.arn}:*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "logs:DescribeLogStreams"
+        Resource = "${aws_cloudwatch_log_group.vpc_flow_logs.arn}:*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "logs:DescribeLogGroups"
+        Resource = "*"
       }
     ]
   })
 }
-
 resource "aws_flow_log" "terraform_lab_vpc_flow_log" {
   vpc_id               = aws_vpc.terraform_lab.id
   traffic_type         = "REJECT"
