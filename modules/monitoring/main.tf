@@ -1,5 +1,6 @@
-
 resource "aws_sns_topic" "cloudwatch_alerts" {
+  #checkov:skip=CKV_AWS_26:SNS KMS encryption is deferred to avoid customer-managed key costs and preserve CloudWatch alarm delivery in this lab.
+
   name = "terraform-lab-cloudwatch-alerts"
 
   tags = {

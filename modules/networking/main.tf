@@ -23,7 +23,7 @@ resource "aws_subnet" "public_subnet" {
   vpc_id                  = aws_vpc.terraform_lab.id
   cidr_block              = "10.0.1.0/24"
   availability_zone       = "us-east-1a"
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
 
   tags = {
     Name    = "terraform-lab-public-subnet"
@@ -92,13 +92,89 @@ resource "aws_vpc_security_group_ingress_rule" "allow_ssh_my_ip" {
 resource "aws_vpc_security_group_ingress_rule" "allow_http" {
   security_group_id = aws_security_group.terraform_lab_sg.id
 
-  description = "Allow HTTP traffic to Nginx"
+  description = "Allow HTTP access to Nginx from my trusted IP"
   ip_protocol = "tcp"
   from_port   = 80
   to_port     = 80
-  cidr_ipv4   = "0.0.0.0/0"
+  cidr_ipv4   = "195.112.56.244/32"
 
   tags = {
     Name = "terraform-lab-http"
   }
+}
+
+resource "aws_cloudwatch_log_group" "vpc_flow_logs" {
+
+  #checkov:skip=CKV_AWS_158:Default CloudWatch Logs encryption is used to avoid customer-managed KMS key costs in this lab.
+  #checkov:skip=CKV_AWS_338:One-day retention is intentionally configured to minimise lab storage costs.
+
+  name              = "/aws/vpc/terraform-lab-flow-logs"
+  retention_in_days = 1
+
+  tags = {
+    Name    = "terraform-lab-vpc-flow-logs"
+    Project = "terraform-aws-infrastructure"
+  }
+}
+
+resource "aws_iam_role" "vpc_flow_logs_role" {
+  name = "terraform-lab-vpc-flow-logs-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Service = "vpc-flow-logs.amazonaws.com"
+        }
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+
+  tags = {
+    Name    = "terraform-lab-vpc-flow-logs-role"
+    Project = "terraform-aws-infrastructure"
+  }
+}
+
+resource "aws_iam_role_policy" "vpc_flow_logs_policy" {
+  name = "terraform-lab-vpc-flow-logs-policy"
+  role = aws_iam_role.vpc_flow_logs_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogStream",
+          "logs:PutLogEvents",
+          "logs:DescribeLogGroups",
+          "logs:DescribeLogStreams"
+        ]
+        Resource = "${aws_cloudwatch_log_group.vpc_flow_logs.arn}:*"
+      }
+    ]
+  })
+}
+
+resource "aws_flow_log" "terraform_lab_vpc_flow_log" {
+  vpc_id               = aws_vpc.terraform_lab.id
+  traffic_type         = "REJECT"
+  log_destination_type = "cloud-watch-logs"
+  log_destination      = aws_cloudwatch_log_group.vpc_flow_logs.arn
+  iam_role_arn         = aws_iam_role.vpc_flow_logs_role.arn
+
+  max_aggregation_interval = 600
+
+  tags = {
+    Name    = "terraform-lab-vpc-flow-logs"
+    Project = "terraform-aws-infrastructure"
+  }
+
+  depends_on = [
+    aws_iam_role_policy.vpc_flow_logs_policy
+  ]
 }

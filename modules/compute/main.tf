@@ -11,6 +11,7 @@ resource "aws_key_pair" "terraform_lab_key" {
 resource "aws_instance" "terraform_lab_ec2" {
   #checkov:skip=CKV_AWS_135:t3.micro provides EBS optimisation by default; enabling the explicit flag would force replacement.
   #checkov:skip=CKV_AWS_126:Basic CloudWatch monitoring is intentionally used to minimise lab costs.
+  #checkov:skip=CKV_AWS_88:Public IP is required for direct lab access; inbound SSH and HTTP are restricted to a trusted IP.
 
   ami                         = "ami-04b938437b69a2c9c"
   instance_type               = "t3.micro"
@@ -19,6 +20,7 @@ resource "aws_instance" "terraform_lab_ec2" {
   vpc_security_group_ids      = [var.security_group_id]
   key_name                    = aws_key_pair.terraform_lab_key.key_name
   associate_public_ip_address = true
+  iam_instance_profile        = aws_iam_instance_profile.terraform_lab_ec2_profile.name
 
 
   user_data                   = file("${path.module}/scripts/install_nginx.sh")
@@ -49,4 +51,30 @@ resource "aws_instance" "terraform_lab_ec2" {
   credit_specification {
     cpu_credits = "standard"
   }
+}
+
+resource "aws_iam_role" "terraform_lab_ec2_role" {
+  name = "terraform-lab-ec2-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Service = "ec2.amazonaws.com"
+        }
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+
+  tags = {
+    Name = "terraform-lab-ec2-role"
+  }
+}
+
+resource "aws_iam_instance_profile" "terraform_lab_ec2_profile" {
+  name = "terraform-lab-ec2-profile"
+  role = aws_iam_role.terraform_lab_ec2_role.name
 }
