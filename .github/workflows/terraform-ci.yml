@@ -1,4 +1,3 @@
-
 name: Terraform CI
 
 on:
@@ -15,15 +14,17 @@ permissions:
 
 jobs:
   terraform-checks:
-    name: Terraform Format and Validate
+    name: Terraform Format, Validate and Security Scan
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@v4.0.1
         with:
           terraform_version: "1.16.6"
 
@@ -34,8 +35,6 @@ jobs:
         run: terraform init -backend=false -input=false
 
       - name: Validate Terraform configuration
-        env:
-          TF_VAR_ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAPEotE+2OPRt5f1aMHENZhxXlmOA8fD1mB/Wxjpp6sf terraform-lab-key"
         run: terraform validate -no-color
 
       - name: Scan Terraform security with Checkov
@@ -43,4 +42,4 @@ jobs:
         with:
           directory: .
           framework: terraform
-          soft_fail: true
+          soft_fail: false
