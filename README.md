@@ -1,4 +1,3 @@
-
 # Automated AWS Infrastructure Provisioning, Monitoring and Security Hardening
 
 ![AWS](https://img.shields.io/badge/AWS-Cloud-FF9900)
@@ -196,7 +195,24 @@ The lab permits outbound IPv4 traffic. More restrictive egress controls would be
 
 Rejected traffic logging supports network troubleshooting and security visibility.
 
-AWS reports successful log delivery. Inspection of newly generated log records remains part of final runtime testing.
+Log delivery was verified by generating a connection attempt to TCP port 8080 and inspecting the corresponding REJECT records in CloudWatch Logs.
+
+## Runtime Validation and Testing
+
+| Test | Observed result |
+|---|---|
+| Terraform plan | No infrastructure changes required during baseline validation |
+| EC2 startup and shutdown | Instance lifecycle verified |
+| SSH connectivity | Successful from the trusted network |
+| Nginx HTTP access | HTTP 200 response locally and externally from the trusted network |
+| IMDSv2 | Tokenless request rejected with HTTP 401; authenticated metadata request succeeded |
+| CloudWatch metrics | Actual EC2 CPU utilisation datapoints retrieved |
+| SNS notifications | Email subscription and direct test notification verified |
+| CloudWatch alarm notification | Email received following a controlled ALARM state test |
+| Alarm recovery | Automatic return to OK based on CPU metrics verified |
+| Restricted TCP port | Connection to port 8080 failed; matching REJECT flow records observed |
+
+The alarm notification test used a controlled state transition rather than a sustained CPU threshold breach. The temporary `cloudwatch:SetAlarmState` permission was removed after validation. The connection attempt to an unpermitted port (TCP 8080) and matching `REJECT` records in CloudWatch Logs verified rejected traffic logging and network access enforcement for that port.
 
 ## Continuous Integration and DevSecOps
 
@@ -363,6 +379,24 @@ Run the scan:
 py -m checkov.main -d . --framework terraform --compact --quiet
 ```
 
+### 10. Tear Down Infrastructure (Optional)
+
+Only perform this step when you intend to delete the lab environment. Destruction can permanently remove the EC2 root volume, logs and other managed resources. Back up required data and verify the AWS account, region and Terraform state before proceeding.
+
+Temporarily disable `prevent_destroy` for the EC2 instance in `modules/compute/main.tf`, then review the destruction plan:
+
+```powershell
+terraform plan -destroy
+```
+
+If every planned deletion is intended, run:
+
+```powershell
+terraform destroy
+```
+
+Restore the lifecycle protection in the configuration before a future deployment. A full destroy-and-rebuild cycle has not yet been validated.
+
 ## Cost Optimisation
 
 The project incorporates several cost-conscious infrastructure decisions:
@@ -378,7 +412,7 @@ The project incorporates several cost-conscious infrastructure decisions:
 
 Stopping EC2 reduces compute charges but does not eliminate all AWS costs. Storage, monitoring, logging and other applicable services may continue to incur charges.
 
-AWS billing should be reviewed regularly.
+Billing inspection confirmed a gp3 storage rate of $0.08 per GB-month in the deployment region, equivalent to approximately $0.64 per month for the 8 GiB root volume, excluding tax and other applicable charges. This is an observed rate, not a guarantee of future pricing. AWS billing should be reviewed regularly.
 
 ## Troubleshooting and Lessons Learned
 
@@ -395,35 +429,21 @@ AWS billing should be reviewed regularly.
 | Security pipeline enforcement | Disabled Checkov soft-fail behaviour. |
 | Accidental infrastructure replacement risk | Reviewed Terraform plans and implemented EC2 lifecycle protection. |
 
-## Current Project Status
-
-- [x] Modular AWS infrastructure deployed.
-- [x] 21 Terraform-managed resources verified.
-- [x] Nginx bootstrap automation configured.
-- [x] IAM roles and instance profile configured.
-- [x] Network security hardening implemented.
-- [x] IMDSv2 enforced.
-- [x] CloudWatch monitoring configured.
-- [x] SNS email notifications configured.
-- [x] VPC Flow Logs active with successful reported delivery.
-- [x] Automated GitHub Actions pipeline implemented.
-- [x] Checkov security scanning enforced.
-- [x] 48 security checks passed with zero failures.
-- [x] Seven security exceptions documented.
-- [ ] Final end-to-end runtime testing.
-
-The EC2 instance is currently stopped to minimise costs.
-
 ## Future Improvements
 
-- Implement encrypted remote Terraform state with state locking.
+- Encrypt the existing EBS root volume through a controlled replacement or migration; the current root volume is unencrypted and regional encryption by default is disabled.
+- Perform negative SSH and HTTP access testing from an untrusted external network.
+- Validate alarm triggering through a sustained CPU threshold breach and complete a clean destroy-and-rebuild test.
+- Implement encrypted remote Terraform state with native S3 state locking.
 - Introduce private subnets and private instance management.
 - Implement AWS Systems Manager Session Manager.
 - Introduce more restrictive outbound network controls.
 - Implement customer-managed KMS encryption where appropriate.
 - Extend monitoring with application-level metrics.
 - Configure longer log retention for production requirements.
-- Introduce automated deployment with approval gates and GitHub OIDC authentication.
+- Integrate TFLint for additional Terraform linting.
+- Introduce GitHub OIDC authentication and automated Terraform plans for pull requests.
+- Evaluate automated deployment with approval gates separately.
 - Extend infrastructure availability across multiple Availability Zones.
 
 ## Skills Demonstrated
